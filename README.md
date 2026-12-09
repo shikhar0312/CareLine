@@ -1,6 +1,6 @@
 # CareLine Assistant
 
-CareLine is a browser-first hospital receptionist project. The first milestone provides the web entry point and a dedicated call page. Live voice and appointment booking are upcoming milestones.
+CareLine is a browser-first hospital receptionist project. The first milestone provides the web entry point and a dedicated call page. The scheduling backend supports guest appointments. Live voice is an upcoming milestone.
 
 ## Run locally
 
@@ -19,3 +19,9 @@ Open [CareLine locally](http://localhost:3000). Select **Call CareLine** to open
 npm run typecheck
 npm run build
 ```
+
+## Scheduling backend
+
+Apply the SQL files in supabase/migrations in order to a Supabase demo database, then load supabase/seed.sql. The fictional calendar has ten appointments on December 14 and 15, 2026, in Asia/Kolkata. Update the fixture dates for a later demo. The server operations in lib/server/scheduling.ts use the Supabase REST API. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the server environment.
+
+Run `python3 scripts/check-scheduling.py` with psql configured for the demo database through standard PostgreSQL environment variables. For a local Docker database, set CARELINE_DB_CONTAINER to its container name. The check creates one temporary appointment time and removes its own test records.
