@@ -1,4 +1,4 @@
-import "server-only";
+import { randomUUID } from "node:crypto";
 
 async function rpc<T>(operation: string, parameters: Record<string, unknown>): Promise<T> {
   const url = process.env.SUPABASE_URL;
@@ -39,4 +39,40 @@ export function bookSlot(slotId: number, operationId: string) {
     throw new Error("Invalid booking operation identifier");
   }
   return rpc<Booking>("careline_book", { p_slot: slotId, p_operation: operationId });
+}
+
+export function createVoiceBooking() {
+  let offered = new Map<number, { doctor_id: number; starts_at: string }>();
+  let pending: { slot: number; operation: string; turn: number } | undefined;
+  let saved: Booking | undefined;
+  async function availability(specialty?: string) {
+    const doctors = await findDoctors(specialty);
+    const schedules = await Promise.all(doctors.map(async doctor => ({
+      ...doctor, slots: await listOpenSlots(doctor.id),
+    })));
+    offered = new Map(schedules.flatMap(d => d.slots.map(s => [s.id, s] as const)));
+    pending = undefined;
+    return schedules;
+  }
+  return async (name: string, args: Record<string, unknown>, turn: number) => {
+    if (saved) return saved;
+    if (name === "availability") {
+      const specialty = args.specialty;
+      if (specialty !== undefined && typeof specialty !== "string") return {status:"invalid_specialty"};
+      return availability(specialty);
+    }
+    const slot = args.slot;
+    if (typeof slot !== "number" || !offered.has(slot)) return {status:"choose_offered_slot"};
+    if (name === "prepare") {
+      pending = {slot, operation: randomUUID(), turn};
+      return {status:"ask_for_confirmation", ...offered.get(slot)};
+    }
+    if (name !== "confirm" || pending?.slot !== slot || turn <= pending.turn) {
+      return {status:"need_verbal_confirmation"};
+    }
+    const result = await bookSlot(slot, pending.operation);
+    if (result.status === "unavailable") return {...result, alternatives: await availability()};
+    if (result.status === "confirmed") saved = result;
+    return result;
+  };
 }

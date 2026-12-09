@@ -73,3 +73,10 @@ a:focus-visible {
 .primary-action:hover {
   background: var(--action-hover);
 }
+
+button.primary-action {
+  font: inherit;
+  font-weight: 650;
+  border: 0;
+  cursor: pointer;
+}
