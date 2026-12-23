@@ -1,0 +1,23 @@
+# Installed dependencies
+node_modules/
+.venv/
+venv/
+
+# Build output
+dist/
+build/
+*.egg-info/
+
+# Caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.vite/
+.cache/
+
+# Local environment files
+.env
+.env.*
+!.env.example
