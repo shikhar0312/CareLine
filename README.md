@@ -46,3 +46,23 @@ SUPABASE_SECRET_KEY=sb_secret_invalid uv run --locked --env-file ../.env python 
 Expect `Supabase rejected the credentials. Check the project URL and secret key.` and exit status `1`. The check displays neither credentials nor response bodies.
 
 On macOS, if your Python installation lacks trusted CA certificates and `/etc/ssl/cert.pem` is available, run `export SSL_CERT_FILE=/etc/ssl/cert.pem` in the same terminal and retry both checks.
+
+### Booking database
+
+The [initial database migration](supabase/migrations/20261223000000_create_booking_queue.sql) creates the booking queue, staff allowlist, and shared token allocator. Apply it as a database administrator using your Supabase migration workflow.
+
+After applying it to an empty development database, run this check as a database administrator. It uses made-up data and rolls back the two bookings.
+
+```sql
+begin;
+set local role service_role;
+select booking_date, token, source from public.create_booking(
+    'Demo A', '1 Example Lane', 'Sample Ward', 'Test City', 'voice'
+);
+select booking_date, token, source from public.create_booking(
+    'Demo B', '2 Example Lane', 'Sample Ward', 'Test City', 'dashboard'
+);
+rollback;
+```
+
+Expect today's date in `Asia/Kolkata` and tokens `1` and `2` in an empty queue.
