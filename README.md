@@ -44,3 +44,5 @@ SUPABASE_SECRET_KEY=sb_secret_invalid uv run --locked --env-file ../.env python 
 ```
 
 Expect `Supabase rejected the credentials. Check the project URL and secret key.` and exit status `1`. The check displays neither credentials nor response bodies.
+
+On macOS, if your Python installation lacks trusted CA certificates and `/etc/ssl/cert.pem` is available, run `export SSL_CERT_FILE=/etc/ssl/cert.pem` in the same terminal and retry both checks.
