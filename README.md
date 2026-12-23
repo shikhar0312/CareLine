@@ -66,3 +66,7 @@ rollback;
 ```
 
 Expect today's date in `Asia/Kolkata` and tokens `1` and `2` in an empty queue.
+
+### Backend booking checks
+
+From `Backend/`, run `uv run --locked python -m unittest discover -s tests -v`. The checks use a simulated Supabase Data API and cover validation, saved tokens, write failures, and the absence of public booking routes while access controls are under development.

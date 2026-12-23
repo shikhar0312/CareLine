@@ -1,27 +1,19 @@
 """Check the configured Supabase project's Data API from the backend."""
 
-import os
-import re
 import sys
 from http.client import HTTPException, HTTPSConnection
 
+from supabase_config import load_supabase_credentials
+
 
 def main() -> int:
-    project_url = os.environ.get("SUPABASE_URL", "").strip().removesuffix("/")
-    secret_key = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
-    if not project_url or not secret_key:
-        print("Set SUPABASE_URL and SUPABASE_SECRET_KEY first.", file=sys.stderr)
+    try:
+        project_host, secret_key = load_supabase_credentials()
+    except ValueError as error:
+        print(error, file=sys.stderr)
         return 1
 
-    project = re.fullmatch(r"https://([a-z0-9]+\.supabase\.co)", project_url)
-    if project is None:
-        print("Use the hosted Supabase project URL for SUPABASE_URL.", file=sys.stderr)
-        return 1
-    if not re.fullmatch(r"sb_secret_[A-Za-z0-9_-]+", secret_key):
-        print("Use a Supabase secret API key for SUPABASE_SECRET_KEY.", file=sys.stderr)
-        return 1
-
-    connection = HTTPSConnection(project[1], timeout=10)
+    connection = HTTPSConnection(project_host, timeout=10)
     try:
         connection.request("GET", "/rest/v1/", headers={"apikey": secret_key})
         with connection.getresponse() as response:
