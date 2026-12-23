@@ -21,3 +21,24 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# AI coding agent instructions
+AGENTS.md
+CLAUDE.md
+
+# AI project context and planning
+context/
+Context/
+specs/
+progress-tracker.md
+project-overview.md
+architecture.md
+code-standards.md
+ai-workflow-rules.md
+ui-context.md
+
+# AI-generated planning and session files
+.ai/
+.ai-context/
+.ai-plans/
+.ai-notes/
