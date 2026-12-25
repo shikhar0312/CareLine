@@ -96,3 +96,17 @@ Apply the [staff queue migration](supabase/migrations/20261225000000_list_todays
 1. Sign in with an approved Google account at [the staff dashboard](http://127.0.0.1:5173/staff). Confirm the queue shows the current date in Kolkata.
 2. Enter a made-up name, house or street, area or village, and city. Select **Save booking**. The page displays the assigned token and refreshes the queue. Confirm the new row appears under that token.
 3. Remove the test account from the staff allowlist and select **Refresh queue** in the same session. The dashboard should disappear and show the denial message. Restore the test account when finished.
+
+### Visitor text booking
+
+1. Set `DEMO_ACCESS_CODE` and `GEMINI_API_KEY` in the ignored root `.env`. Use a key from a Gemini free-tier project. The backend defaults to `gemini-3.5-flash-lite`; set `GEMINI_MODEL` only if your free-tier project uses a different model with structured output. [Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+2. Set `API_ALLOWED_ORIGINS=http://127.0.0.1:5173` in the backend environment and `VITE_API_BASE_URL=http://127.0.0.1:8000` in `Frontend/.env.local`. Keep the [Supabase credentials](#supabase-connection) configured on the backend.
+3. Start the [frontend](#frontend) as usual. From `Backend/`, run:
+
+   ```sh
+   uv run --locked --env-file ../.env uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers
+   ```
+
+4. Open the [CareLine home page](http://127.0.0.1:5173/). Select English or हिन्दी, enter the demo code, then enter a made-up name, house or street, and area or village. The form should ask for the city. Add a fictional city, review the name and full address, and select **Confirm and book**. The page displays the saved token and booking date. Approved staff can see the same entry in today's queue.
+
+The local demo uses one FastAPI worker for its in-memory rate limits and 15-minute booking sessions. Restarting the worker ends active sessions. Run the [backend booking checks](#backend-booking-checks) for simulated Gemini and database responses, including failed saves and concurrent submissions.

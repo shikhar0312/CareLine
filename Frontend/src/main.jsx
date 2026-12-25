@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import StaffLogin from './StaffLogin'
+import VisitorBooking from './VisitorBooking'
 import './styles.css'
 
 function App() {
@@ -11,6 +12,7 @@ function App() {
     <main>
       <h1>CareLine</h1>
       <p>Hospital booking demo</p>
+      <VisitorBooking />
       <a className="staff-link" href="/staff">Staff sign-in</a>
     </main>
   )

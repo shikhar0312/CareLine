@@ -10,11 +10,13 @@ from test_bookings import DETAILS, ENVIRONMENT
 from test_staff_auth import EMAIL, GOOGLE_IDENTITY, auth_user
 
 
-async def request(method, path="/staff/bookings", body=None, authenticated=True):
+async def request(
+    method, path="/staff/bookings", body=None, authenticated=True, *, token="demo-session", client_ip="127.0.0.1"
+):
     messages = []
     headers = [(b"content-type", b"application/json")]
     if authenticated:
-        headers.append((b"authorization", b"Bearer demo-session"))
+        headers.append((b"authorization", f"Bearer {token}".encode()))
 
     async def receive():
         return {"type": "http.request", "body": json.dumps(body).encode()}
@@ -29,6 +31,7 @@ async def request(method, path="/staff/bookings", body=None, authenticated=True)
             "path": path,
             "headers": headers,
             "query_string": b"",
+            "client": (client_ip, 12345),
         },
         receive,
         send,
@@ -129,5 +132,5 @@ class StaffBookingTests(unittest.TestCase):
         self.assertEqual(body, {"detail": "Could not confirm the save. Check the queue before trying again."})
         self.create.assert_called_once()
 
-    def test_visitor_booking_is_not_exposed(self):
-        self.assertEqual(asyncio.run(request("POST", "/voice/bookings", DETAILS))[0], 404)
+    def test_staff_session_cannot_create_visitor_booking(self):
+        self.assertEqual(asyncio.run(request("POST", "/voice/bookings", DETAILS))[0], 401)

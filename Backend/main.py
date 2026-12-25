@@ -8,9 +8,12 @@ from fastapi.responses import JSONResponse
 
 from staff_auth import NO_STORE, require_staff
 from staff_bookings import router as staff_bookings_router
+from visitor_bookings import DemoState, router as visitor_bookings_router
 
 app = FastAPI(title="CareLine API")
+app.state.demo = DemoState()
 app.include_router(staff_bookings_router)
+app.include_router(visitor_bookings_router)
 
 allowed_origins = [
     origin.strip()

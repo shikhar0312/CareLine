@@ -136,3 +136,92 @@ p {
   border-top: 1px solid #bdd8d3;
   overflow-wrap: anywhere;
 }
+
+.visitor-booking {
+  margin-top: 2rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid #bdd8d3;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.visitor-booking h2 {
+  margin: 1rem 0 0;
+}
+
+.visitor-warning {
+  padding: 0.75rem;
+  border-radius: 0.35rem;
+  background: #eff8f6;
+}
+
+.visitor-booking form {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.visitor-booking form p {
+  margin: 0 0 0.5rem;
+}
+
+.visitor-booking input,
+.visitor-booking textarea {
+  min-width: 0;
+  padding: 0.55rem;
+  border: 1px solid #789e99;
+  border-radius: 0.35rem;
+  color: inherit;
+  font: inherit;
+}
+
+.visitor-booking textarea {
+  resize: vertical;
+}
+
+.visitor-booking button {
+  justify-self: start;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #145b54;
+  border-radius: 0.4rem;
+  background: #145b54;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.visitor-booking button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.visitor-languages,
+.visitor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.visitor-languages button[aria-pressed="false"],
+.visitor-actions button + button {
+  color: #145b54;
+  background: #fff;
+}
+
+.visitor-review dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+  padding: 0.75rem;
+  background: #eff8f6;
+  border-radius: 0.35rem;
+}
+
+.visitor-review dt {
+  font-weight: 600;
+}
+
+.visitor-review dd {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
