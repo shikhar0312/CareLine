@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
+import StaffDashboard from './StaffDashboard'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
@@ -19,7 +20,7 @@ const accessMessages = {
 
 function StaffSession() {
   const [session, setSession] = useState(undefined)
-  const [access, setAccess] = useState('checking')
+  const [check, setCheck] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(() => {
@@ -36,15 +37,17 @@ function StaffSession() {
   }, [])
 
   const token = session?.access_token
+  const access = check?.token === token && check?.attempt === attempt ? check.status : 'checking'
+
+  function recordAccess(status) {
+    setCheck({ token, attempt, status })
+  }
+
   useEffect(() => {
-    if (!token) {
-      setAccess('checking')
-      return
-    }
+    if (!token) return
 
     const controller = new AbortController()
     async function checkAccess() {
-      setAccess('checking')
       try {
         const response = await fetch(`${apiBaseUrl}/staff/access`, {
           headers: { Authorization: `Bearer ${token}` },
@@ -55,13 +58,13 @@ function StaffSession() {
         if (!controller.signal.aborted) {
           const result = response.ok ? await response.json() : null
           if (controller.signal.aborted) return
-          if (result?.status === 'ok') setAccess('approved')
-          else if (response.status === 401) setAccess('expired')
-          else if (response.status === 403) setAccess('denied')
-          else setAccess('unavailable')
+          if (result?.status === 'ok') recordAccess('approved')
+          else if (response.status === 401) recordAccess('expired')
+          else if (response.status === 403) recordAccess('denied')
+          else recordAccess('unavailable')
         }
       } catch {
-        if (!controller.signal.aborted) setAccess('unavailable')
+        if (!controller.signal.aborted) recordAccess('unavailable')
       }
     }
     checkAccess()
@@ -118,6 +121,9 @@ function StaffSession() {
           </>
         )}
       </div>
+      {session && access === 'approved' && !busy && (
+        <StaffDashboard token={token} apiBaseUrl={apiBaseUrl} onAccessLost={recordAccess} />
+      )}
     </>
   )
 }

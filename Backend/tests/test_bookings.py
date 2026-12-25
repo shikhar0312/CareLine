@@ -7,7 +7,6 @@ from unittest.mock import patch
 from pydantic import ValidationError
 
 from bookings import BookingDetails, BookingSource, BookingWriteError, create_booking
-from main import app
 
 
 DETAILS = {
@@ -114,11 +113,3 @@ class BookingWriteTests(unittest.TestCase):
             create_booking(self.details, BookingSource.VOICE)
         self.connection.request.assert_called_once()
         self.connection.close.assert_called_once()
-
-
-class BookingRouteTests(unittest.TestCase):
-    def test_no_public_booking_routes(self):
-        self.assertEqual(
-            {route.path for route in app.routes},
-            {"/health", "/staff/access", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"},
-        )

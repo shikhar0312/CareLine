@@ -69,7 +69,7 @@ Expect today's date in `Asia/Kolkata` and tokens `1` and `2` in an empty queue.
 
 ### Backend booking checks
 
-From `Backend/`, run `uv run --locked python -m unittest discover -s tests -v`. The checks use a simulated Supabase Data API and cover validation, saved tokens, write failures, and the absence of public booking routes while access controls are under development.
+From `Backend/`, run `uv run --locked python -m unittest discover -s tests -v`. The checks use a simulated Supabase Data API and cover validation, saved tokens, write failures, protected staff booking routes, and denied access.
 
 ### Staff sign-in
 
@@ -87,3 +87,12 @@ From `Backend/`, run `uv run --locked python -m unittest discover -s tests -v`. 
 5. Run the frontend using the existing [local command](#frontend). From `Backend/`, run `uv run --locked --env-file ../.env uvicorn main:app --host 127.0.0.1 --port 8000`. Open [staff sign-in](http://127.0.0.1:5173/staff) and confirm the approved account receives **Staff access approved**. Remove its allowlist row and select **Check access again** in the same browser session. Expect the denial message, then restore the approved row. Sign out and try the unlisted account. It should receive the same denial message.
 
 Run `uv run --locked python -m unittest discover -s tests -v` from `Backend/` for the simulated staff authorization checks.
+
+
+### Staff dashboard
+
+Apply the [staff queue migration](supabase/migrations/20261225000000_list_todays_bookings.sql) after the initial booking migration. Start both apps with the [staff sign-in settings](#staff-sign-in).
+
+1. Sign in with an approved Google account at [the staff dashboard](http://127.0.0.1:5173/staff). Confirm the queue shows the current date in Kolkata.
+2. Enter a made-up name, house or street, area or village, and city. Select **Save booking**. The page displays the assigned token and refreshes the queue. Confirm the new row appears under that token.
+3. Remove the test account from the staff allowlist and select **Refresh queue** in the same session. The dashboard should disappear and show the denial message. Restore the test account when finished.
