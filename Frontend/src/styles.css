@@ -24,3 +24,35 @@ p {
   margin: 0.75rem 0 0;
   font-size: 1.125rem;
 }
+
+.staff-link {
+  display: inline-block;
+  margin-top: 1.5rem;
+  color: #145b54;
+}
+
+.staff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.staff-actions:empty {
+  display: none;
+}
+
+.staff-actions button {
+  padding: 0.65rem 1rem;
+  border: 1px solid #145b54;
+  border-radius: 0.4rem;
+  background: #145b54;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.staff-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

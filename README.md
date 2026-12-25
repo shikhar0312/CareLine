@@ -70,3 +70,20 @@ Expect today's date in `Asia/Kolkata` and tokens `1` and `2` in an empty queue.
 ### Backend booking checks
 
 From `Backend/`, run `uv run --locked python -m unittest discover -s tests -v`. The checks use a simulated Supabase Data API and cover validation, saved tokens, write failures, and the absence of public booking routes while access controls are under development.
+
+### Staff sign-in
+
+1. Apply the [booking database migration](#booking-database) to the hosted CareLine project. In Supabase, add the approved Google test account's lowercase email to `public.staff`. Keep a second Google test account outside the allowlist.
+2. In Google Cloud, set up the OAuth consent screen and create a Web application OAuth client. Use the Supabase callback URL shown in the Google provider settings as the authorized redirect URI. Add both accounts as Google test users if the consent screen is in testing mode.
+3. In Supabase Auth, enable Google with that client ID and secret. Keep the provider's option to accept users without an email disabled. Use Google as the sign-in provider for this dedicated demo. Add `http://127.0.0.1:5173/staff` to the allowed redirect URLs. [Google provider setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) · [Redirect URL setup](https://supabase.com/docs/guides/auth/redirect-urls)
+4. In the root `.env`, set `API_ALLOWED_ORIGINS=http://127.0.0.1:5173` and keep the Supabase backend credentials from the connection setup. Put the following public settings in `Frontend/.env.local`. Use the publishable key from the same Supabase project.
+
+   ```dotenv
+   VITE_API_BASE_URL=http://127.0.0.1:8000
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+
+5. Run the frontend using the existing [local command](#frontend). From `Backend/`, run `uv run --locked --env-file ../.env uvicorn main:app --host 127.0.0.1 --port 8000`. Open [staff sign-in](http://127.0.0.1:5173/staff) and confirm the approved account receives **Staff access approved**. Remove its allowlist row and select **Check access again** in the same browser session. Expect the denial message, then restore the approved row. Sign out and try the unlisted account. It should receive the same denial message.
+
+Run `uv run --locked python -m unittest discover -s tests -v` from `Backend/` for the simulated staff authorization checks.

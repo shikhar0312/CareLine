@@ -120,5 +120,5 @@ class BookingRouteTests(unittest.TestCase):
     def test_no_public_booking_routes(self):
         self.assertEqual(
             {route.path for route in app.routes},
-            {"/health", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"},
+            {"/health", "/staff/access", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"},
         )
