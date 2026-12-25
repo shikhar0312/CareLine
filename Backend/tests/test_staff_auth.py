@@ -71,7 +71,7 @@ class StaffAuthTests(unittest.TestCase):
         self.assertEqual(host, "example.supabase.co")
         self.assertEqual(urlsplit(path).path, "/rest/v1/staff")
         self.assertEqual(parse_qs(urlsplit(path).query), {
-            "select": ["email"], "email": [f'eq."{EMAIL}"'], "limit": ["1"],
+            "select": ["email"], "email": [f"eq.{EMAIL}"], "limit": ["1"],
         })
         self.assertEqual(headers, {"apikey": ENVIRONMENT["SUPABASE_SECRET_KEY"]})
 

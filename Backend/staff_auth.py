@@ -1,6 +1,5 @@
 """Verify staff sessions against Supabase Auth and the current allowlist."""
 
-import json
 from http.client import HTTPException as HTTPClientError, HTTPSConnection
 from typing import Annotated
 from urllib.parse import urlencode
@@ -92,8 +91,7 @@ def require_staff(
             raise staff_error(503, "Staff access is temporarily unavailable.")
 
         email = verified_google_email(AuthUser.model_validate_json(body))
-        # Quote the PostgREST value before URL encoding so punctuation stays literal.
-        query = urlencode({"select": "email", "email": f"eq.{json.dumps(email, ensure_ascii=False)}", "limit": "1"})
+        query = urlencode({"select": "email", "email": f"eq.{email}", "limit": "1"})
         staff_status, body = supabase_get(host, f"/rest/v1/staff?{query}", {"apikey": key})
         if staff_status != 200:
             raise staff_error(503, "Staff access is temporarily unavailable.")
