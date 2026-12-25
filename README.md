@@ -110,3 +110,13 @@ Apply the [staff queue migration](supabase/migrations/20261225000000_list_todays
 4. Open the [CareLine home page](http://127.0.0.1:5173/). Select English or हिन्दी, enter the demo code, then enter a made-up name, house or street, and area or village. The form should ask for the city. Add a fictional city, review the name and full address, and select **Confirm and book**. The page displays the saved token and booking date. Approved staff can see the same entry in today's queue.
 
 The local demo uses one FastAPI worker for its in-memory rate limits and 15-minute booking sessions. Restarting the worker ends active sessions. Run the [backend booking checks](#backend-booking-checks) for simulated Gemini and database responses, including failed saves and concurrent submissions.
+
+### Visitor microphone and speech
+
+Use the same [visitor booking setup](#visitor-text-booking). Open the app on localhost or HTTPS and choose English or हिन्दी before entering the demo code.
+
+1. Read the demo warning and audio disclosure, then enter the code. Select **Use microphone**, grant permission, and say a made-up name and address. Check or edit the recognized text before selecting **Send reply**.
+2. Continue with the mic or type the missing details. With browser speech synthesis available, the app reads the prompts and review aloud. Confirm the name and full address with **Confirm and book**. The app displays and reads the token after the save succeeds.
+3. Repeat in the other language. Block microphone permission in the browser and check that you can still complete the same flow by typing.
+
+Recognition support and playback voices depend on the browser and device. The page shows the prompts, review, and saved token even when playback is unavailable. [Browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) · [Browser speech synthesis](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis)

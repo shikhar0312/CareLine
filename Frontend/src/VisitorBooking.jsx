@@ -1,17 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '')
 const copy = {
   en: {
     heading: 'Book a token for today',
     warning: 'Demo only. Use a made-up name and address. Do not enter real patient information.',
-    disclosure: 'Your typed replies and draft booking details are sent to Google Gemini to extract the booking fields.',
+    disclosure: 'Your browser may send microphone audio to its speech recognition provider. Google Gemini receives your transcribed or typed replies and draft booking details to extract the booking fields.',
     code: 'Demo access code',
     start: 'Start booking',
     initialPrompt: 'Enter a made-up full name, house or street, area or village, and city.',
     correctionPrompt: 'Tell us which detail to change and what to replace it with.',
     reply: 'Your reply',
     send: 'Send reply',
+    mic: 'Use microphone',
+    cancelMic: 'Cancel microphone',
+    listening: 'Listening…',
+    micUnsupported: 'Speech recognition is unavailable here. You can type your reply below.',
+    micDenied: 'Microphone access was denied. You can type your reply below.',
+    micFailed: 'Speech recognition couldn’t capture your reply. Try again or type below.',
+    micTooLong: 'The spoken reply is too long. Try a shorter reply or type below.',
     review: 'Review your booking details',
     fields: ['Full name', 'House or street', 'Area or village', 'City'],
     correct: 'Correct details',
@@ -29,13 +36,20 @@ const copy = {
   hi: {
     heading: 'आज का टोकन बुक करें',
     warning: 'यह केवल डेमो है। काल्पनिक नाम और पता इस्तेमाल करें। किसी असली मरीज़ की जानकारी न दें।',
-    disclosure: 'बुकिंग की जानकारी निकालने के लिए आपके लिखे जवाब और बुकिंग का ड्राफ़्ट Google Gemini को भेजे जाते हैं।',
+    disclosure: 'आपका ब्राउज़र माइक्रोफ़ोन की आवाज़ अपनी वाक् पहचान सेवा को भेज सकता है। बुकिंग की जानकारी निकालने के लिए Google Gemini को आपकी बोली से बना टेक्स्ट या लिखा हुआ जवाब और बुकिंग का ड्राफ़्ट भेजा जाता है।',
     code: 'डेमो का कोड',
     start: 'बुकिंग शुरू करें',
-    initialPrompt: 'काल्पनिक पूरा नाम, मकान या सड़क, इलाका या गाँव और शहर लिखें।',
-    correctionPrompt: 'बताएं कि कौन-सी जानकारी बदलनी है और उसकी जगह क्या लिखना है।',
+    initialPrompt: 'काल्पनिक पूरा नाम, मकान या सड़क, इलाका या गाँव और शहर बताएं।',
+    correctionPrompt: 'बताएं कि कौन-सी जानकारी बदलनी है और उसकी जगह क्या होना चाहिए।',
     reply: 'आपका जवाब',
     send: 'जवाब भेजें',
+    mic: 'माइक्रोफ़ोन इस्तेमाल करें',
+    cancelMic: 'माइक्रोफ़ोन बंद करें',
+    listening: 'सुन रहे हैं…',
+    micUnsupported: 'यहाँ वाक् पहचान उपलब्ध नहीं है। आप नीचे अपना जवाब लिख सकते हैं।',
+    micDenied: 'माइक्रोफ़ोन की अनुमति नहीं मिली। आप नीचे अपना जवाब लिख सकते हैं।',
+    micFailed: 'आपका जवाब सुनाई नहीं दिया। फिर कोशिश करें या नीचे लिखें।',
+    micTooLong: 'बोला गया जवाब बहुत लंबा है। छोटा जवाब बोलें या नीचे लिखें।',
     review: 'अपनी बुकिंग की जानकारी जाँचें',
     fields: ['पूरा नाम', 'मकान या सड़क', 'इलाका या गाँव', 'शहर'],
     correct: 'जानकारी सुधारें',
@@ -53,6 +67,20 @@ const copy = {
 }
 
 const fieldNames = ['patient_name', 'house_or_street', 'area_or_village', 'city']
+const speechLocales = { en: 'en-IN', hi: 'hi-IN' }
+const maxReplyLength = 1000
+
+function speak(text, locale) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance || !text) return
+  try {
+    window.speechSynthesis.cancel()
+    const utterance = new window.SpeechSynthesisUtterance(text)
+    utterance.lang = locale
+    window.speechSynthesis.speak(utterance)
+  } catch {
+    // The booking stays usable when the browser cannot speak.
+  }
+}
 
 async function post(path, payload, token) {
   const headers = { 'Content-Type': 'application/json' }
@@ -78,7 +106,70 @@ export default function VisitorBooking() {
   const [saveUnknown, setSaveUnknown] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [micMessage, setMicMessage] = useState('')
+  const [listening, setListening] = useState(false)
+  const activeRecognition = useRef(null)
   const strings = copy[language]
+  const locale = speechLocales[language]
+  const Recognition = window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition)
+
+  useEffect(() => () => {
+    const recognition = activeRecognition.current
+    activeRecognition.current = null
+    recognition?.abort()
+    window.speechSynthesis?.cancel()
+  }, [])
+
+  function cancelListening() {
+    const recognition = activeRecognition.current
+    if (!recognition) return
+    activeRecognition.current = null
+    setListening(false)
+    recognition.abort()
+  }
+
+  function listen() {
+    if (!Recognition || !session || busy || activeRecognition.current) return
+    setMicMessage('')
+    try {
+      window.speechSynthesis?.cancel()
+      const recognition = new Recognition()
+      recognition.lang = locale
+      recognition.continuous = false
+      recognition.interimResults = false
+      let receivedReply = false
+
+      function finish(error) {
+        if (activeRecognition.current !== recognition) return
+        activeRecognition.current = null
+        setListening(false)
+        if (error) setMicMessage(error)
+      }
+
+      recognition.onresult = event => {
+        if (activeRecognition.current !== recognition || receivedReply) return
+        const result = event.results[event.resultIndex]
+        if (!result?.isFinal) return
+        const transcript = result[0]?.transcript.trim()
+        if (!transcript) return
+        receivedReply = true
+        const combinedReply = [reply.trimEnd(), transcript].filter(Boolean).join(' ')
+        if (combinedReply.length > maxReplyLength) setMicMessage('micTooLong')
+        else setReply(combinedReply)
+      }
+      recognition.onerror = event => finish(
+        ['not-allowed', 'service-not-allowed'].includes(event.error) ? 'micDenied' : 'micFailed',
+      )
+      recognition.onend = () => finish(receivedReply ? '' : 'micFailed')
+      activeRecognition.current = recognition
+      recognition.start()
+      setListening(true)
+    } catch (error) {
+      activeRecognition.current = null
+      setListening(false)
+      setMicMessage(error.name === 'NotAllowedError' ? 'micDenied' : 'micFailed')
+    }
+  }
 
   function requestError(status) {
     if (status === 401) {
@@ -86,6 +177,7 @@ export default function VisitorBooking() {
       setTurn(null)
       setReply('')
       setCorrecting(false)
+      setMicMessage('')
       setMessage('expired')
     } else if (status === 429) {
       setMessage('limited')
@@ -99,11 +191,14 @@ export default function VisitorBooking() {
   async function start(event) {
     event.preventDefault()
     setMessage('')
+    setMicMessage('')
     setBusy(true)
     try {
       const { status, data } = await post('/demo/session', { code })
-      if (status === 201 && typeof data?.token === 'string') setSession(data.token)
-      else requestError(status)
+      if (status === 201 && typeof data?.token === 'string') {
+        setSession(data.token)
+        speak(strings.initialPrompt, locale)
+      } else requestError(status)
     } catch {
       setMessage('unavailable')
     } finally {
@@ -115,7 +210,10 @@ export default function VisitorBooking() {
   async function send(event) {
     event.preventDefault()
     if (!reply.trim()) return
+    cancelListening()
+    window.speechSynthesis?.cancel()
     setMessage('')
+    setMicMessage('')
     setBusy(true)
     try {
       const { status, data } = await post('/voice/turn', { reply, language }, session)
@@ -123,6 +221,10 @@ export default function VisitorBooking() {
         setTurn(data)
         setCorrecting(false)
         setReply('')
+        const spokenPrompt = data.status === 'review'
+          ? [strings.review, ...fieldNames.map((field, index) => `${strings.fields[index]}: ${data.details[field]}`)].join('. ')
+          : data.prompt
+        speak(spokenPrompt, locale)
       } else {
         requestError(status)
       }
@@ -134,6 +236,7 @@ export default function VisitorBooking() {
   }
 
   async function confirm() {
+    window.speechSynthesis?.cancel()
     setMessage('')
     setBusy(true)
     try {
@@ -145,6 +248,7 @@ export default function VisitorBooking() {
         setReceipt(data)
         setTurn(null)
         setSession('')
+        speak(`${strings.receipt}. ${strings.token} ${data.token}.`, locale)
       } else if (status === 401 || status === 429) {
         requestError(status)
       } else {
@@ -206,6 +310,7 @@ export default function VisitorBooking() {
             <button disabled={busy} onClick={() => {
               setCorrecting(true)
               setMessage('')
+              speak(strings.correctionPrompt, locale)
             }}>{strings.correct}</button>
           </div>
         </div>
@@ -213,9 +318,20 @@ export default function VisitorBooking() {
       {session && (!review || correcting) && (
         <form onSubmit={send}>
           <p id="visitor-prompt" role="status">{prompt}</p>
+          {Recognition ? (
+            <button type="button" disabled={busy} onClick={listening ? cancelListening : listen}>
+              {listening ? strings.cancelMic : strings.mic}
+            </button>
+          ) : <p>{strings.micUnsupported}</p>}
+          {listening && <p role="status">{strings.listening}</p>}
+          {micMessage && <p role="status">{strings[micMessage]}</p>}
           <label htmlFor="visitor-reply">{strings.reply}</label>
-          <textarea id="visitor-reply" aria-describedby="visitor-prompt" required maxLength={1000}
-            rows={3} value={reply} disabled={busy} onChange={event => setReply(event.target.value)} />
+          <textarea id="visitor-reply" aria-describedby="visitor-prompt" required maxLength={maxReplyLength}
+            rows={3} value={reply} disabled={busy} onChange={event => {
+              cancelListening()
+              setMicMessage('')
+              setReply(event.target.value)
+            }} />
           <button disabled={busy || !reply.trim()}>{strings.send}</button>
         </form>
       )}
