@@ -23,12 +23,11 @@ SAVED = SavedBooking(booking_date=date(2026, 12, 26), token=7)
 class VisitorBookingTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.enterContext(patch.object(app.state, "demo", DemoState()))
-        self.enterContext(patch.dict("os.environ", {"DEMO_ACCESS_CODE": "fictional-demo"}))
         self.extract = self.enterContext(patch("visitor_bookings.extract_fields", return_value=DETAILS))
         self.write = self.enterContext(patch("visitor_bookings.create_booking", return_value=SAVED))
 
-    async def start(self, code="fictional-demo", **kwargs):
-        return await request("POST", "/demo/session", {"code": code}, authenticated=False, **kwargs)
+    async def start(self, body=None, **kwargs):
+        return await request("POST", "/voice/session", body or {}, authenticated=False, **kwargs)
 
     async def turn(self, token, reply="made-up booking details", language="en", **kwargs):
         return await request("POST", "/voice/turn", {"reply": reply, "language": language}, token=token, **kwargs)
@@ -44,10 +43,10 @@ class VisitorBookingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["expires_in"], 900)
         return body["token"]
 
-    async def test_code_rejection_and_rate_limit(self):
+    async def test_bad_session_requests_are_rate_limited(self):
         for _ in range(5):
-            status, _, body = await self.start("incorrect")
-            self.assertEqual(status, 403)
+            status, _, body = await self.start({"unexpected": True})
+            self.assertEqual(status, 422)
             self.assertNotIn("token", body)
         self.assertEqual((await self.start())[0], 429)
         self.assertEqual((await self.start(client_ip="127.0.0.2"))[0], 201)

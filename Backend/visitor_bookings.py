@@ -1,7 +1,6 @@
-"""Demo access, ephemeral booking drafts, and one-time confirmation."""
+"""Public booking, bounded voice drafts, and request limits."""
 
 import asyncio
-import os
 import re
 import secrets
 from dataclasses import dataclass, field
@@ -14,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
 from bookings import (
+    BookingConflictError,
     BookingDetails,
     BookingSource,
     BookingText,
@@ -34,7 +34,7 @@ booking_text = TypeAdapter(BookingText)
 
 Language = Literal["en", "hi"]
 ReviewId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{22}$")]
-Reply = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+Reply = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000, pattern=r"^[^\x00]+$")]
 
 FIELD_LABELS = {
     "en": ("full name", "house or street", "area or village", "city"),
@@ -46,8 +46,12 @@ class VisitorInput(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
 
 
-class DemoCodeInput(VisitorInput):
-    code: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+class OnlineInput(VisitorInput):
+    details: BookingDetails
+    confirmed: StrictBool
+    request_id: Annotated[str, StringConstraints(
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    )]
 
 
 class TurnInput(VisitorInput):
@@ -80,23 +84,28 @@ class DemoState:
         self.sessions: dict[str, DemoSession] = {}
         self.rate_buckets: dict[tuple[str, str, str], RateBucket] = {}
 
-    def limit(self, action: str, ip: str, maximum: int, token: str | None = None) -> None:
+    def limit(
+        self, action: str, ip: str, maximum: int, token: str | None = None,
+        *, total: int | None = None,
+    ) -> None:
         now = monotonic()
         expired = [key for key, bucket in self.rate_buckets.items() if bucket.expires_at <= now]
         for key in expired:
             del self.rate_buckets[key]
 
-        keys = [(action, "ip", ip)]
+        limits = {(action, "ip", ip): maximum}
         if token is not None:
-            keys.append((action, "session", token))
-        new_keys = [key for key in keys if key not in self.rate_buckets]
+            limits[action, "session", token] = maximum
+        if total is not None:
+            limits[action, "total", ""] = total
+        new_keys = [key for key in limits if key not in self.rate_buckets]
         if len(self.rate_buckets) + len(new_keys) > MAX_RATE_BUCKETS or any(
-            self.rate_buckets[key].count >= maximum for key in keys if key in self.rate_buckets
+            self.rate_buckets[key].count >= limits[key] for key in limits if key in self.rate_buckets
         ):
             raise error(429, "Too many requests. Try again in a minute.")
         for key in new_keys:
             self.rate_buckets[key] = RateBucket(now + RATE_WINDOW_SECONDS)
-        for key in keys:
+        for key in limits:
             self.rate_buckets[key].count += 1
 
 
@@ -133,16 +142,16 @@ async def read_input(request: Request, model: type[InputModel]) -> InputModel:
 def require_session(request: Request) -> tuple[str, DemoSession]:
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
-        raise error(401, "Start a demo session first.")
+        raise error(401, "Start a voice booking first.")
     session = demo_state(request).sessions.get(token)
     if session is None or session.expires_at <= monotonic():
-        raise error(401, "The demo session expired.")
+        raise error(401, "The voice session expired.")
     return token, session
 
 
 def require_open(session: DemoSession) -> None:
     if session.expires_at <= monotonic():
-        raise error(401, "The demo session expired.")
+        raise error(401, "The voice session expired.")
     if session.busy:
         raise error(409, "A request is already in progress.")
     if session.consumed:
@@ -159,16 +168,29 @@ def missing_prompt(language: Language, fields: dict[str, str]) -> str:
     return f"Please provide the following: {', '.join(missing)}."
 
 
-@router.post("/demo/session", status_code=201)
+@router.post("/bookings", status_code=201)
+async def online_booking(request: Request, response: Response) -> SavedBooking:
+    demo_state(request).limit("booking", client_ip(request), 3, total=90)
+    submission = await read_input(request, OnlineInput)
+    if not submission.confirmed:
+        raise error(422, "Review the booking details before confirming.")
+    try:
+        saved = await run_in_threadpool(
+            create_booking, submission.details, BookingSource.ONLINE, submission.request_id
+        )
+    except BookingConflictError:
+        raise error(409, "This request ID belongs to a different submission.") from None
+    except BookingWriteError:
+        raise error(502, "The save could not be confirmed. Retry the same submission.") from None
+    response.headers.update(NO_STORE)
+    return saved
+
+
+@router.post("/voice/session", status_code=201)
 async def start_session(request: Request, response: Response) -> dict:
     state = demo_state(request)
-    state.limit("code", client_ip(request), 5)
-    submission = await read_input(request, DemoCodeInput)
-    expected = os.environ.get("DEMO_ACCESS_CODE", "")
-    if not expected:
-        raise error(503, "Demo booking is temporarily unavailable.")
-    if not secrets.compare_digest(submission.code.encode(), expected.encode()):
-        raise error(403, "The demo access code is incorrect.")
+    state.limit("session", client_ip(request), 5)
+    await read_input(request, VisitorInput)
     if len(state.sessions) >= MAX_SESSIONS:
         raise error(503, "Demo booking is busy. Try again later.")
     token = secrets.token_urlsafe(32)
@@ -181,7 +203,7 @@ async def start_session(request: Request, response: Response) -> dict:
 @router.post("/voice/turn")
 async def voice_turn(request: Request, response: Response) -> dict:
     token, session = require_session(request)
-    demo_state(request).limit("turn", client_ip(request), 8, token)
+    demo_state(request).limit("turn", client_ip(request), 8, token, total=60)
     submission = await read_input(request, TurnInput)
     require_open(session)
     session.review_id = None
@@ -196,7 +218,7 @@ async def voice_turn(request: Request, response: Response) -> dict:
     finally:
         session.busy = False
     if session.expires_at <= monotonic():
-        raise error(401, "The demo session expired.")
+        raise error(401, "The voice session expired.")
 
     for name in FIELD_NAMES:
         if result.get(name) is None:
@@ -225,7 +247,7 @@ async def voice_turn(request: Request, response: Response) -> dict:
 @router.post("/voice/bookings", status_code=201)
 async def confirm_booking(request: Request, response: Response) -> SavedBooking:
     token, session = require_session(request)
-    demo_state(request).limit("booking", client_ip(request), 3, token)
+    demo_state(request).limit("booking", client_ip(request), 3, token, total=90)
     submission = await read_input(request, ConfirmInput)
     require_open(session)
     if not submission.confirmed or submission.review_id != session.review_id:

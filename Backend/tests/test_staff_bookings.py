@@ -72,9 +72,16 @@ class StaffBookingTests(unittest.TestCase):
                 self.read.assert_not_called()
                 self.create.assert_not_called()
 
+    def test_dashboard_rejects_missing_credentials_and_unlisted_staff(self):
+        path = "/staff/dashboard"
+        self.assertEqual(asyncio.run(request("GET", path, authenticated=False))[0], 401)
+        self.allow_staff(allowed=False)
+        self.assertEqual(asyncio.run(request("GET", path))[0], 403)
+        self.read.assert_not_called()
+
     def test_list_returns_the_database_queue_and_date(self):
         self.allow_staff()
-        row = DETAILS | {"token": 1, "source": "voice"}
+        row = DETAILS | {"token": 1, "source": "online", "created_at": "2026-12-25T04:00:00Z"}
         queue = {"booking_date": "2026-12-25", "bookings": [row]}
         self.read.return_value = (200, json.dumps(queue).encode())
 

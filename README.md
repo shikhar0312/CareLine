@@ -1,6 +1,6 @@
 # CareLine
 
-CareLine is a hospital booking demo for made-up data. The local app shells run without service accounts or environment variables.
+CareLine is a bilingual hospital portal demo for made-up data. Patients book online or by voice without signing in. Staff sign in with Google to view and add bookings in the same daily queue.
 
 ## Run locally
 
@@ -14,13 +14,13 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [the CareLine page](http://127.0.0.1:5173/) and check that the CareLine heading and hospital booking demo text appear. Run `npm run build` from `Frontend/` to check the production bundle.
+Open [the CareLine page](http://127.0.0.1:5173/) and check that the “Book online” and “Book by voice” options appear. Run `npm run build` from `Frontend/` to check the production bundle.
 
 ### Backend
 
 ```sh
 cd Backend
-uv run --locked uvicorn main:app --host 127.0.0.1 --port 8000
+uv run --locked --env-file ../.env uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers
 ```
 
 From another terminal, run `curl --fail --silent --show-error http://127.0.0.1:8000/health`. Expect `{"status":"ok"}`.
@@ -49,7 +49,7 @@ On macOS, if your Python installation lacks trusted CA certificates and `/etc/ss
 
 ### Booking database
 
-The [initial database migration](supabase/migrations/20261223000000_create_booking_queue.sql) creates the booking queue, staff allowlist, and shared token allocator. Apply it as a database administrator using your Supabase migration workflow.
+Apply the three files under [supabase/migrations](supabase/migrations) in timestamp order as a database administrator using your Supabase migration workflow. If the first two are already applied, apply only the [portal migration](supabase/migrations/20261226000000_public_booking_portal.sql). It adds the online source, duplicate-submit protection, and the timestamp returned to staff.
 
 After applying it to an empty development database, run this check as a database administrator. It uses made-up data and rolls back the two bookings.
 
@@ -69,7 +69,7 @@ Expect today's date in `Asia/Kolkata` and tokens `1` and `2` in an empty queue.
 
 ### Backend booking checks
 
-From `Backend/`, run `uv run --locked python -m unittest discover -s tests -v`. The checks use a simulated Supabase Data API and cover validation, saved tokens, write failures, protected staff booking routes, and denied access.
+From `Backend/`, run `uv run --locked python -m unittest discover -s tests -v`. The checks cover anonymous booking, validation, receipts, write failures, rate limits, and staff access. To include the concurrent database test, set `CARELINE_TEST_DATABASE` to a fresh disposable database with the migrations already applied and an empty queue. The database test requires `psql` on your PATH and writes fictional test bookings.
 
 ### Staff sign-in
 
@@ -84,39 +84,27 @@ From `Backend/`, run `uv run --locked python -m unittest discover -s tests -v`. 
    VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
 
-5. Run the frontend using the existing [local command](#frontend). From `Backend/`, run `uv run --locked --env-file ../.env uvicorn main:app --host 127.0.0.1 --port 8000`. Open [staff sign-in](http://127.0.0.1:5173/staff) and confirm the approved account receives **Staff access approved**. Remove its allowlist row and select **Check access again** in the same browser session. Expect the denial message, then restore the approved row. Sign out and try the unlisted account. It should receive the same denial message.
+5. Start the [frontend](#frontend) and [backend](#backend). Open [staff sign-in](http://127.0.0.1:5173/staff) and confirm the approved account opens the **Staff dashboard**. Remove its allowlist row and select **Check access again** in the same browser session. Expect the denial message, then restore the approved row. Sign out and try the unlisted account. It should receive the same denial message.
 
 Run `uv run --locked python -m unittest discover -s tests -v` from `Backend/` for the simulated staff authorization checks.
 
 
 ### Staff dashboard
 
-Apply the [staff queue migration](supabase/migrations/20261225000000_list_todays_bookings.sql) after the initial booking migration. Start both apps with the [staff sign-in settings](#staff-sign-in).
+Apply the [database migrations](#booking-database) and start both apps with the [staff sign-in settings](#staff-sign-in).
 
 1. Sign in with an approved Google account at [the staff dashboard](http://127.0.0.1:5173/staff). Confirm the queue shows the current date in Kolkata.
 2. Enter a made-up name, house or street, area or village, and city. Select **Save booking**. The page displays the assigned token and refreshes the queue. Confirm the new row appears under that token.
 3. Remove the test account from the staff allowlist and select **Refresh queue** in the same session. The dashboard should disappear and show the denial message. Restore the test account when finished.
 
-### Visitor text booking
+### Patient online booking
 
-1. Set `DEMO_ACCESS_CODE` and `GEMINI_API_KEY` in the ignored root `.env`. Use a key from a Gemini free-tier project. The backend defaults to `gemini-3.5-flash-lite`; set `GEMINI_MODEL` only if your free-tier project uses a different model with structured output. [Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
-2. Set `API_ALLOWED_ORIGINS=http://127.0.0.1:5173` in the backend environment and `VITE_API_BASE_URL=http://127.0.0.1:8000` in `Frontend/.env.local`. Keep the [Supabase credentials](#supabase-connection) configured on the backend.
-3. Start the [frontend](#frontend) as usual. From `Backend/`, run:
+Set `API_ALLOWED_ORIGINS=http://127.0.0.1:5173` in the root `.env` with the backend Supabase credentials. Put `VITE_API_BASE_URL=http://127.0.0.1:8000` in `Frontend/.env.local`. Start both apps, open [Book online](http://127.0.0.1:5173/book-online), and enter a made-up name and address. Review, confirm and check that the receipt shows the token, name and date. Select **Print confirmation** to print the receipt. Online booking can run without Google OAuth or a Gemini key.
 
-   ```sh
-   uv run --locked --env-file ../.env uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers
-   ```
+### Patient voice and typed replies
 
-4. Open the [CareLine home page](http://127.0.0.1:5173/). Select English or हिन्दी, enter the demo code, then enter a made-up name, house or street, and area or village. The form should ask for the city. Add a fictional city, review the name and full address, and select **Confirm and book**. The page displays the saved token and booking date. Approved staff can see the same entry in today's queue.
+1. Use the same setup as online booking and add `GEMINI_API_KEY` from a Gemini free-tier project to the root `.env`. The backend defaults to `gemini-3.5-flash-lite`. Use `GEMINI_MODEL` to configure a free-tier model with structured output if needed.
+2. Open [Book by voice](http://127.0.0.1:5173/book-by-voice) on localhost or HTTPS and choose English or हिन्दी. Read the demo notice and the processing disclosure. Select **Use microphone** or type a fictional name and address into the reply box.
+3. Send the reply, add any missing fields, correct the review if needed, then select **Confirm and book**. The page displays the saved token and speaks it when browser synthesis is available. Approved staff can see the entry and its source in the day's queue.
 
-The local demo uses one FastAPI worker for its in-memory rate limits and 15-minute booking sessions. Restarting the worker ends active sessions. Run the [backend booking checks](#backend-booking-checks) for simulated Gemini and database responses, including failed saves and concurrent submissions.
-
-### Visitor microphone and speech
-
-Use the same [visitor booking setup](#visitor-text-booking). Open the app on localhost or HTTPS and choose English or हिन्दी before entering the demo code.
-
-1. Read the demo warning and audio disclosure, then enter the code. Select **Use microphone**, grant permission, and say a made-up name and address. Check or edit the recognized text before selecting **Send reply**.
-2. Continue with the mic or type the missing details. With browser speech synthesis available, the app reads the prompts and review aloud. Confirm the name and full address with **Confirm and book**. The app displays and reads the token after the save succeeds.
-3. Repeat in the other language. Block microphone permission in the browser and check that you can still complete the same flow by typing.
-
-Recognition support and playback voices depend on the browser and device. The page shows the prompts, review, and saved token even when playback is unavailable. [Browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) · [Browser speech synthesis](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis)
+The demo uses one FastAPI worker for in-memory rate limits and 15-minute voice drafts. Restarting the worker ends open drafts. Speech recognition and synthesis support vary by browser. Typed replies stay available when recognition is unavailable or permission is denied.

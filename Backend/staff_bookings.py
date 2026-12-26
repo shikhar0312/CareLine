@@ -1,6 +1,6 @@
 """Staff-only booking queue and creation endpoints."""
 
-from datetime import date
+from datetime import date, datetime
 from http.client import HTTPException as HTTPClientError
 from typing import Annotated, Literal
 
@@ -26,7 +26,8 @@ class QueueBooking(BaseModel):
     house_or_street: str
     area_or_village: str
     city: str
-    source: Literal["voice", "dashboard"]
+    source: Literal["online", "voice", "dashboard"]
+    created_at: datetime
 
 
 class BookingQueue(BaseModel):
@@ -36,10 +37,11 @@ class BookingQueue(BaseModel):
     bookings: list[QueueBooking]
 
 
-router = APIRouter(prefix="/staff/bookings", dependencies=[Depends(require_staff)])
+router = APIRouter(dependencies=[Depends(require_staff)])
 
 
-@router.get("")
+@router.get("/staff/dashboard")
+@router.get("/staff/bookings")
 def list_bookings(response: Response) -> BookingQueue:
     response.headers.update(NO_STORE)
     try:
@@ -54,7 +56,7 @@ def list_bookings(response: Response) -> BookingQueue:
         raise staff_error(503, "The booking queue is temporarily unavailable.") from None
 
 
-@router.post("", status_code=201)
+@router.post("/staff/bookings", status_code=201)
 def add_booking(details: BookingDetails, response: Response) -> SavedBooking:
     response.headers.update(NO_STORE)
     try:

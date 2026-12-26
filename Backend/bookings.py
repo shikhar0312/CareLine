@@ -26,6 +26,7 @@ class BookingDetails(BaseModel):
 
 
 class BookingSource(StrEnum):
+    ONLINE = "online"
     VOICE = "voice"
     DASHBOARD = "dashboard"
 
@@ -44,7 +45,13 @@ class BookingWriteError(Exception):
         super().__init__("Could not confirm the booking write.")
 
 
-def create_booking(details: BookingDetails, source: BookingSource) -> SavedBooking:
+class BookingConflictError(BookingWriteError):
+    """The request ID was already used with different booking details."""
+
+
+def create_booking(
+    details: BookingDetails, source: BookingSource, request_id: str | None = None
+) -> SavedBooking:
     """Write once through the database allocator and return its date and token."""
     try:
         project_host, secret_key = load_supabase_credentials()
@@ -58,6 +65,8 @@ def create_booking(details: BookingDetails, source: BookingSource) -> SavedBooki
         "p_city": details.city,
         "p_source": source.value,
     }
+    if request_id is not None:
+        payload["p_request_id"] = request_id
     headers = {
         "apikey": secret_key,
         "Content-Type": "application/json",
@@ -73,6 +82,8 @@ def create_booking(details: BookingDetails, source: BookingSource) -> SavedBooki
             headers=headers,
         )
         with connection.getresponse() as response:
+            if request_id is not None and response.status == 409:
+                raise BookingConflictError()
             if response.status != 200:
                 raise BookingWriteError()
             return SavedBooking.model_validate_json(response.read())

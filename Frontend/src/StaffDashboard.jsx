@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 const fields = {
   patient_name: 'Name',
@@ -11,7 +11,7 @@ async function requestBookings(apiBaseUrl, token, signal, details) {
   const headers = { Authorization: `Bearer ${token}` }
   if (details) headers['Content-Type'] = 'application/json'
 
-  const response = await fetch(`${apiBaseUrl}/staff/bookings`, {
+  const response = await fetch(`${apiBaseUrl}${details ? '/staff/bookings' : '/staff/dashboard'}`, {
     method: details ? 'POST' : 'GET',
     headers,
     body: details ? JSON.stringify(details) : undefined,
@@ -24,6 +24,7 @@ async function requestBookings(apiBaseUrl, token, signal, details) {
 
 export default function StaffDashboard({ apiBaseUrl, token, onAccessLost }) {
   const [queue, setQueue] = useState(null)
+  const [search, setSearch] = useState('')
   const [receipt, setReceipt] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -32,13 +33,13 @@ export default function StaffDashboard({ apiBaseUrl, token, onAccessLost }) {
   const [needsRefresh, setNeedsRefresh] = useState(false)
   const lifetime = useRef(null)
 
-  function accessLost(status) {
+  const accessLost = useCallback(status => {
     if (status !== 401 && status !== 403) return false
     onAccessLost(status === 401 ? 'expired' : 'denied')
     return true
-  }
+  }, [onAccessLost])
 
-  async function refresh(signal) {
+  const refresh = useCallback(async signal => {
     setLoading(true)
     setQueueError('')
     try {
@@ -52,14 +53,14 @@ export default function StaffDashboard({ apiBaseUrl, token, onAccessLost }) {
     } finally {
       if (!signal.aborted) setLoading(false)
     }
-  }
+  }, [accessLost, apiBaseUrl, token])
 
   useEffect(() => {
     const controller = new AbortController()
     lifetime.current = controller
     refresh(controller.signal)
     return () => controller.abort()
-  }, [apiBaseUrl, token])
+  }, [refresh])
 
   async function save(event) {
     event.preventDefault()
@@ -97,9 +98,57 @@ export default function StaffDashboard({ apiBaseUrl, token, onAccessLost }) {
     }
   }
 
+  const sources = { online: 'Online', voice: 'Voice', dashboard: 'Staff' }
+  const query = search.trim().toLowerCase()
+  const matches = queue?.bookings.filter(booking => [
+    booking.token, booking.patient_name, booking.house_or_street,
+    booking.area_or_village, booking.city, sources[booking.source],
+  ].some(value => String(value).toLowerCase().includes(query)))
+  const timeFormat = new Intl.DateTimeFormat('en-IN', {
+    timeStyle: 'short', timeZone: 'Asia/Kolkata',
+  })
+
   return (
     <div className="staff-dashboard">
-      <section aria-labelledby="booking-form-title">
+      <section className="panel" aria-labelledby="queue-title">
+        <div className="queue-heading">
+          <h2 id="queue-title">Today’s bookings</h2>
+          <button className="secondary" disabled={loading || saving} onClick={() => refresh(lifetime.current.signal)}>
+            Refresh queue
+          </button>
+        </div>
+        {loading && <p role="status">Loading today’s bookings…</p>}
+        {queueError && <p className="error" role="alert">{queueError}</p>}
+        {!loading && !queueError && queue && (
+          <>
+            <p><time dateTime={queue.booking_date}>{queue.booking_date}</time> · Kolkata time</p>
+            {queue.bookings.length > 0 && (
+              <label className="queue-search">
+                Search bookings
+                <input type="search" value={search} onChange={event => setSearch(event.target.value)} />
+              </label>
+            )}
+            <div aria-live="polite">
+              {queue.bookings.length === 0 ? <p>No bookings yet today.</p> :
+                matches.length === 0 ? <p>No bookings match your search.</p> : (
+                  <ul className="booking-queue">
+                    {matches.map(booking => (
+                      <li key={booking.token}>
+                        <strong>Token {booking.token}</strong>
+                        <div><strong>{booking.patient_name}</strong><br />
+                          {booking.house_or_street}, {booking.area_or_village}, {booking.city}</div>
+                        <time dateTime={booking.created_at}>{timeFormat.format(new Date(booking.created_at))}</time>
+                        <span>{sources[booking.source]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="panel" aria-labelledby="booking-form-title">
         <h2 id="booking-form-title">Add a booking</h2>
         <p>Demo only. Use a made-up name and address.</p>
         <form onSubmit={save}>
@@ -119,32 +168,6 @@ export default function StaffDashboard({ apiBaseUrl, token, onAccessLost }) {
         {receipt && <p role="status">Booking saved. Token {receipt.token} · {receipt.booking_date}</p>}
       </section>
 
-      <section aria-labelledby="queue-title">
-        <div className="queue-heading">
-          <h2 id="queue-title">Today’s queue</h2>
-          <button disabled={loading || saving} onClick={() => refresh(lifetime.current.signal)}>
-            Refresh queue
-          </button>
-        </div>
-        {loading && <p role="status">Loading today’s queue…</p>}
-        {queueError && <p role="alert">{queueError}</p>}
-        {!queueError && queue && (
-          <>
-            <p><time dateTime={queue.booking_date}>{queue.booking_date}</time> · Kolkata time</p>
-            {queue.bookings.length === 0 ? <p>No bookings yet today.</p> : (
-              <ol className="booking-queue">
-                {queue.bookings.map(booking => (
-                  <li key={booking.token}>
-                    <strong>Token {booking.token} · {booking.patient_name}</strong>
-                    <span>{booking.house_or_street}, {booking.area_or_village}, {booking.city}</span>
-                    <span>{booking.source === 'voice' ? 'Visitor' : 'Staff'}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </>
-        )}
-      </section>
     </div>
   )
 }

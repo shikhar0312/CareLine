@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import StaffDashboard from './StaffDashboard'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -39,9 +39,16 @@ function StaffSession() {
   const token = session?.access_token
   const access = check?.token === token && check?.attempt === attempt ? check.status : 'checking'
 
-  function recordAccess(status) {
+  const recordAccess = useCallback(status => {
     setCheck({ token, attempt, status })
-  }
+  }, [token, attempt])
+
+  useEffect(() => {
+    if (access === 'approved') window.history.replaceState(null, '', '/staff/dashboard')
+    else if (session === null || (session && access !== 'checking')) {
+      window.history.replaceState(null, '', '/staff')
+    }
+  }, [access, session])
 
   useEffect(() => {
     if (!token) return
@@ -69,7 +76,7 @@ function StaffSession() {
     }
     checkAccess()
     return () => controller.abort()
-  }, [token, attempt])
+  }, [token, recordAccess])
 
   async function signIn() {
     setBusy(true)
@@ -105,19 +112,20 @@ function StaffSession() {
 
   return (
     <>
+      <h1>{access === 'approved' ? 'Staff dashboard' : 'Staff sign-in'}</h1>
       <div role="status">
         {session === undefined && <p>Loading staff sign-in…</p>}
-        {session && <p>{accessMessages[access]}</p>}
+        {session && access !== 'approved' && <p>{accessMessages[access]}</p>}
         {error && <p>{error}</p>}
       </div>
       <div className="staff-actions">
         {session === null && <button disabled={busy} onClick={signIn}>Sign in with Google</button>}
         {session && (
           <>
-            <button disabled={busy || access === 'checking'} onClick={() => setAttempt(attempt + 1)}>
+            <button className="secondary" disabled={busy || access === 'checking'} onClick={() => setAttempt(attempt + 1)}>
               Check access again
             </button>
-            <button disabled={busy} onClick={signOut}>Sign out</button>
+            <button disabled={busy} onClick={signOut}>Log out</button>
           </>
         )}
       </div>
@@ -130,10 +138,8 @@ function StaffSession() {
 
 export default function StaffLogin() {
   return (
-    <main>
-      <h1>Staff sign-in</h1>
-      {supabase && apiBaseUrl ? <StaffSession /> : <p>Staff sign-in is currently unavailable.</p>}
-      <a className="staff-link" href="/">Back to CareLine</a>
+    <main id="main" className="page staff-page">
+      {supabase && apiBaseUrl ? <StaffSession /> : <><h1>Staff sign-in</h1><p>Staff sign-in is currently unavailable.</p></>}
     </main>
   )
 }

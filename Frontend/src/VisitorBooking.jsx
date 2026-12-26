@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '')
+import { fieldNames, locales } from './patientCopy'
+import { BookingReceipt, BookingReview, postBooking } from './patientBooking'
 const copy = {
   en: {
     heading: 'Book a token for today',
-    warning: 'Demo only. Use a made-up name and address. Do not enter real patient information.',
     disclosure: 'Your browser may send microphone audio to its speech recognition provider. Google Gemini receives your transcribed or typed replies and draft booking details to extract the booking fields.',
-    code: 'Demo access code',
-    start: 'Start booking',
     initialPrompt: 'Enter a made-up full name, house or street, area or village, and city.',
     correctionPrompt: 'Tell us which detail to change and what to replace it with.',
     reply: 'Your reply',
@@ -26,19 +24,15 @@ const copy = {
     busy: 'Working…',
     receipt: 'Booking saved',
     token: 'Your token',
-    date: 'Booking date',
-    expired: 'Your demo session expired. Enter the code to start again.',
-    wrongCode: 'The demo access code is incorrect.',
+    expired: 'Your voice session expired. Send your name and full address again.',
+    invalid: 'Enter a reply of up to 1,000 characters.',
     limited: 'Too many requests. Wait a minute and try again.',
     unavailable: 'Booking is temporarily unavailable. Try again.',
     unknownSave: 'The save could not be confirmed. Check with staff before trying again.',
   },
   hi: {
     heading: 'आज का टोकन बुक करें',
-    warning: 'यह केवल डेमो है। काल्पनिक नाम और पता इस्तेमाल करें। किसी असली मरीज़ की जानकारी न दें।',
     disclosure: 'आपका ब्राउज़र माइक्रोफ़ोन की आवाज़ अपनी वाक् पहचान सेवा को भेज सकता है। बुकिंग की जानकारी निकालने के लिए Google Gemini को आपकी बोली से बना टेक्स्ट या लिखा हुआ जवाब और बुकिंग का ड्राफ़्ट भेजा जाता है।',
-    code: 'डेमो का कोड',
-    start: 'बुकिंग शुरू करें',
     initialPrompt: 'काल्पनिक पूरा नाम, मकान या सड़क, इलाका या गाँव और शहर बताएं।',
     correctionPrompt: 'बताएं कि कौन-सी जानकारी बदलनी है और उसकी जगह क्या होना चाहिए।',
     reply: 'आपका जवाब',
@@ -57,17 +51,14 @@ const copy = {
     busy: 'कृपया प्रतीक्षा करें…',
     receipt: 'बुकिंग हो गई',
     token: 'आपका टोकन',
-    date: 'बुकिंग की तारीख',
-    expired: 'डेमो सत्र समाप्त हो गया है। फिर से शुरू करने के लिए कोड डालें।',
-    wrongCode: 'डेमो का कोड गलत है।',
+    expired: 'वॉइस सत्र समाप्त हो गया है। अपना नाम और पूरा पता फिर से भेजें।',
+    invalid: 'अधिकतम 1,000 अक्षरों में जवाब लिखें।',
     limited: 'बहुत ज़्यादा अनुरोध भेजे गए हैं। एक मिनट बाद फिर कोशिश करें।',
     unavailable: 'बुकिंग अभी उपलब्ध नहीं है। फिर से कोशिश करें।',
     unknownSave: 'बुकिंग की पुष्टि नहीं हो सकी। दोबारा कोशिश करने से पहले स्टाफ़ से पूछें।',
   },
 }
 
-const fieldNames = ['patient_name', 'house_or_street', 'area_or_village', 'city']
-const speechLocales = { en: 'en-IN', hi: 'hi-IN' }
 const maxReplyLength = 1000
 
 function speak(text, locale) {
@@ -82,22 +73,7 @@ function speak(text, locale) {
   }
 }
 
-async function post(path, payload, token) {
-  const headers = { 'Content-Type': 'application/json' }
-  if (token) headers.Authorization = `Bearer ${token}`
-  const response = await fetch(`${apiBaseUrl}${path}`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-    cache: 'no-store',
-    redirect: 'error',
-  })
-  return { status: response.status, data: response.ok ? await response.json() : null }
-}
-
-export default function VisitorBooking() {
-  const [language, setLanguage] = useState('en')
-  const [code, setCode] = useState('')
+export default function VisitorBooking({ language }) {
   const [session, setSession] = useState('')
   const [reply, setReply] = useState('')
   const [turn, setTurn] = useState(null)
@@ -109,8 +85,9 @@ export default function VisitorBooking() {
   const [micMessage, setMicMessage] = useState('')
   const [listening, setListening] = useState(false)
   const activeRecognition = useRef(null)
+  const requesting = useRef(false)
   const strings = copy[language]
-  const locale = speechLocales[language]
+  const locale = locales[language]
   const Recognition = window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition)
 
   useEffect(() => () => {
@@ -129,7 +106,7 @@ export default function VisitorBooking() {
   }
 
   function listen() {
-    if (!Recognition || !session || busy || activeRecognition.current) return
+    if (!Recognition || busy || activeRecognition.current) return
     setMicMessage('')
     try {
       window.speechSynthesis?.cancel()
@@ -175,50 +152,40 @@ export default function VisitorBooking() {
     if (status === 401) {
       setSession('')
       setTurn(null)
-      setReply('')
       setCorrecting(false)
-      setMicMessage('')
       setMessage('expired')
     } else if (status === 429) {
       setMessage('limited')
-    } else if (status === 403) {
-      setMessage('wrongCode')
+    } else if (status === 413 || status === 415 || status === 422) {
+      setMessage('invalid')
     } else {
       setMessage('unavailable')
     }
   }
 
-  async function start(event) {
-    event.preventDefault()
-    setMessage('')
-    setMicMessage('')
-    setBusy(true)
-    try {
-      const { status, data } = await post('/demo/session', { code })
-      if (status === 201 && typeof data?.token === 'string') {
-        setSession(data.token)
-        speak(strings.initialPrompt, locale)
-      } else requestError(status)
-    } catch {
-      setMessage('unavailable')
-    } finally {
-      setCode('')
-      setBusy(false)
-    }
-  }
-
   async function send(event) {
     event.preventDefault()
-    if (!reply.trim()) return
+    if (!reply.trim() || requesting.current) return
+    requesting.current = true
     cancelListening()
     window.speechSynthesis?.cancel()
     setMessage('')
     setMicMessage('')
     setBusy(true)
     try {
-      const { status, data } = await post('/voice/turn', { reply, language }, session)
+      let token = session
+      if (!token) {
+        const started = await postBooking('/voice/session', {})
+        if (started.status !== 201) {
+          requestError(started.status)
+          return
+        }
+        token = started.data.token
+        setSession(token)
+      }
+      const { status, data } = await postBooking('/voice/turn', { reply, language }, token)
       if (status === 200 && (data?.status === 'review' || data?.status === 'collecting')) {
-        setTurn(data)
+        setTurn({ ...data, language })
         setCorrecting(false)
         setReply('')
         const spokenPrompt = data.status === 'review'
@@ -231,21 +198,24 @@ export default function VisitorBooking() {
     } catch {
       setMessage('unavailable')
     } finally {
+      requesting.current = false
       setBusy(false)
     }
   }
 
   async function confirm() {
+    if (requesting.current) return
+    requesting.current = true
     window.speechSynthesis?.cancel()
     setMessage('')
     setBusy(true)
     try {
-      const { status, data } = await post('/voice/bookings', {
+      const { status, data } = await postBooking('/voice/bookings', {
         confirmed: true,
         review_id: turn.review_id,
       }, session)
       if (status === 201 && Number.isInteger(data?.token) && data.token > 0 && data.booking_date) {
-        setReceipt(data)
+        setReceipt({ ...data, name: turn.details.patient_name })
         setTurn(null)
         setSession('')
         speak(`${strings.receipt}. ${strings.token} ${data.token}.`, locale)
@@ -257,6 +227,7 @@ export default function VisitorBooking() {
     } catch {
       lockUncertainSave()
     } finally {
+      requesting.current = false
       setBusy(false)
     }
   }
@@ -269,64 +240,36 @@ export default function VisitorBooking() {
   }
 
   const review = turn?.status === 'review'
-  const prompt = correcting ? strings.correctionPrompt : turn?.prompt || strings.initialPrompt
+  const prompt = correcting ? strings.correctionPrompt :
+    (turn?.language === language && turn?.prompt) || strings.initialPrompt
 
   return (
-    <section className="visitor-booking" lang={language} aria-labelledby="visitor-heading">
-      <div className="visitor-languages" aria-label="Booking language">
-        <button type="button" lang="en" aria-pressed={language === 'en'} disabled={busy || !!session}
-          onClick={() => setLanguage('en')}>English</button>
-        <button type="button" lang="hi" aria-pressed={language === 'hi'} disabled={busy || !!session}
-          onClick={() => setLanguage('hi')}>हिन्दी</button>
-      </div>
-      <h2 id="visitor-heading">{strings.heading}</h2>
-      {!receipt && !saveUnknown && (
-        <>
-          <p className="visitor-warning"><strong>{strings.warning}</strong></p>
-          <p>{strings.disclosure}</p>
-        </>
-      )}
-      {!session && !receipt && !saveUnknown && (
-        <form onSubmit={start}>
-          <label htmlFor="demo-code">{strings.code}</label>
-          <input id="demo-code" type="password" autoComplete="off" required maxLength={256}
-            value={code} disabled={busy} onChange={event => setCode(event.target.value)} />
-          <button disabled={busy}>{strings.start}</button>
-        </form>
-      )}
-      {session && review && !correcting && (
-        <div className="visitor-review" aria-live="polite">
-          <h3>{strings.review}</h3>
-          <dl>
-            {fieldNames.map((field, index) => (
-              <div key={field}>
-                <dt>{strings.fields[index]}</dt>
-                <dd>{turn.details[field]}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="visitor-actions">
-            <button disabled={busy} onClick={confirm}>{strings.confirm}</button>
-            <button disabled={busy} onClick={() => {
+    <main id="main" className="page narrow">
+      <h1>{strings.heading}</h1>
+      <p className="disclosure">{strings.disclosure}</p>
+      <section className="panel visitor-booking">
+        {review && !correcting && (
+          <BookingReview details={turn.details} language={language}>
+            <button type="button" disabled={busy} onClick={confirm}>{strings.confirm}</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => {
               setCorrecting(true)
               setMessage('')
               speak(strings.correctionPrompt, locale)
             }}>{strings.correct}</button>
-          </div>
-        </div>
-      )}
-      {session && (!review || correcting) && (
+          </BookingReview>
+        )}
+        {!receipt && !saveUnknown && (!review || correcting) && (
         <form onSubmit={send}>
           <p id="visitor-prompt" role="status">{prompt}</p>
           {Recognition ? (
-            <button type="button" disabled={busy} onClick={listening ? cancelListening : listen}>
+            <button type="button" className="secondary" disabled={busy} onClick={listening ? cancelListening : listen}>
               {listening ? strings.cancelMic : strings.mic}
             </button>
           ) : <p>{strings.micUnsupported}</p>}
           {listening && <p role="status">{strings.listening}</p>}
           {micMessage && <p role="status">{strings[micMessage]}</p>}
           <label htmlFor="visitor-reply">{strings.reply}</label>
-          <textarea id="visitor-reply" aria-describedby="visitor-prompt" required maxLength={maxReplyLength}
+          <textarea id="visitor-reply" autoFocus={correcting} aria-describedby="visitor-prompt" required maxLength={maxReplyLength}
             rows={3} value={reply} disabled={busy} onChange={event => {
               cancelListening()
               setMicMessage('')
@@ -335,15 +278,10 @@ export default function VisitorBooking() {
           <button disabled={busy || !reply.trim()}>{strings.send}</button>
         </form>
       )}
-      {receipt && (
-        <div className="visitor-receipt" role="status">
-          <h3>{strings.receipt}</h3>
-          <p>{strings.token} <strong>{receipt.token}</strong></p>
-          <p>{strings.date} <time dateTime={receipt.booking_date}>{receipt.booking_date}</time></p>
-        </div>
-      )}
-      {busy && <p role="status">{strings.busy}</p>}
-      {message && <p role="alert">{strings[message]}</p>}
-    </section>
+        {receipt && <BookingReceipt receipt={receipt} name={receipt.name} language={language} />}
+        {busy && <p role="status">{strings.busy}</p>}
+        {message && <p className="error" role="alert">{strings[message]}</p>}
+      </section>
+    </main>
   )
 }
