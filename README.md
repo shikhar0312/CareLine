@@ -1,6 +1,32 @@
 # CareLine
 
-CareLine is a bilingual hospital portal demo for made-up data. Patients book online or by voice without signing in. Staff sign in with Google to view and add bookings in the same daily queue.
+CareLine is a hospital token booking demo in English and Hindi. Visitors can book a token for today without creating an account. All bookings share one daily queue based on India Standard Time (`Asia/Kolkata`).
+
+**Demo only. Use fictional names and addresses.**
+
+## Features
+
+- **Online booking** lets visitors enter and review their details before confirming and printing a token receipt.
+- **Voice booking** accepts microphone input or typed replies in English or Hindi. Gemini extracts the booking details, and visitors can review and correct them before confirming.
+- **Staff dashboard** lets approved staff sign in with Google, search the day's queue by name or token, and add bookings.
+
+## Tech stack
+
+React and Vite power the frontend. FastAPI handles booking and access checks, Supabase provides Postgres and Google sign-in, and Gemini extracts booking details from voice transcripts or typed replies. Speech recognition and playback use browser capabilities.
+
+## Screenshots
+
+### Home
+
+![CareLine home page with online and voice booking options and today's queue date](docs/screenshots/home.png)
+
+### Book online
+
+![Online booking form with fields for a full name, house or street, area or village, and city](docs/screenshots/book-online.png)
+
+### Book by voice
+
+![Voice booking page with a processing disclosure, microphone button, and typed reply box](docs/screenshots/book-by-voice.png)
 
 ## Run locally
 
